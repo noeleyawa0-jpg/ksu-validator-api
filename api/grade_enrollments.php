@@ -52,6 +52,7 @@ $stmt = $pdo->prepare('SELECT
         s.instructor,
         s.is_exclusive,
         s.subject_category,
+        s.summer_load_type,
         s.year_level,
         s.semester,
         s.required_standing
@@ -96,6 +97,7 @@ $enrollments = array_map(static function (array $row): array {
             'requiredStanding' => (int)($row['required_standing'] ?? 0),
             'exclusive' => (bool)$row['is_exclusive'],
             'subjectCategory' => (string)($row['subject_category'] ?? 'major'),
+            'summerLoadType' => (string)($row['summer_load_type'] ?? 'technical_lab'),
             'yearLevel' => (int)$row['year_level'],
             'semester' => (int)$row['semester'],
         ],

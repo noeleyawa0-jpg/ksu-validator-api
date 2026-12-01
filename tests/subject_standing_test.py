@@ -27,7 +27,7 @@ USE subject_standing_test;
 CREATE TABLE academic_terms(term_code VARCHAR(20) PRIMARY KEY,school_year VARCHAR(30),term_name VARCHAR(60),semester INT,is_current INT,start_date DATE,end_date DATE);
 CREATE TABLE curricula(program_code VARCHAR(20) PRIMARY KEY,program_name VARCHAR(200),department VARCHAR(20),effective_school_year VARCHAR(20));
 CREATE TABLE curriculum_subjects(curriculum_subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,program_code VARCHAR(20),sub_code VARCHAR(20),description VARCHAR(200),units DECIMAL(4,1),year_level INT,semester INT,is_active INT DEFAULT 1,legacy_subject_id BIGINT NULL);
-CREATE TABLE subjects(subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,curriculum_subject_id BIGINT NULL,term_code VARCHAR(20),sub_code VARCHAR(20),program_code VARCHAR(20),sched_code VARCHAR(100),description VARCHAR(200),units DECIMAL(4,1),schedule VARCHAR(100),section VARCHAR(30),instructor VARCHAR(100),is_exclusive INT,year_level INT,semester INT,subject_category VARCHAR(10),required_standing INT NOT NULL DEFAULT 0);
+CREATE TABLE subjects(subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,curriculum_subject_id BIGINT NULL,term_code VARCHAR(20),sub_code VARCHAR(20),program_code VARCHAR(20),sched_code VARCHAR(100),description VARCHAR(200),units DECIMAL(4,1),schedule VARCHAR(100),section VARCHAR(30),instructor VARCHAR(100),is_exclusive INT,year_level INT,semester INT,subject_category VARCHAR(10),required_standing INT NOT NULL DEFAULT 0,summer_load_type VARCHAR(24) NULL DEFAULT NULL);
 CREATE TABLE subject_prerequisites(subject_id BIGINT,prereq_subject_id BIGINT,sub_code VARCHAR(20),prereq_sub_code VARCHAR(20),PRIMARY KEY(subject_id,prereq_subject_id));
 CREATE TABLE subject_capacities(subject_id BIGINT PRIMARY KEY,term_code VARCHAR(20),capacity INT);
 CREATE TABLE section_capacities(term_code VARCHAR(20),program_code VARCHAR(20),year_level INT,section VARCHAR(30),capacity INT,PRIMARY KEY(term_code,program_code,year_level,section));
@@ -100,6 +100,19 @@ with tempfile.TemporaryDirectory(prefix='ksu-term-http-') as tmp:
         assert prereqs==sql('SELECT * FROM subject_standing_test.subject_prerequisites ORDER BY subject_id,prereq_subject_id')
         assert sql('SELECT SUM(required_standing) FROM subject_standing_test.subjects')=='0'
         print('PASS additive migration is idempotent and assigns no sample prerequisites or standing restrictions')
+        # The scope permits a freshman to take an open second-year subject.
+        # Use a real current-term offering with no prerequisite or standing rule.
+        freshman_catalog=req('curriculum.php?program=BSIT&view=catalog')['subjects']
+        freshman_section=next(s['section'] for s in freshman_catalog if s['termCode']=='26-1' and s['yearLevel']==1 and s['semester']==1)
+        open_year_two=next(s for s in freshman_catalog if s['termCode']=='26-1' and s['yearLevel']==2 and s['semester']==1 and not s['prerequisites'] and s['requiredStanding']==0)
+        searched=req('subject_search.php?q='+open_year_two['subCode'].replace(' ','%20'),role='student')['results']
+        found=next(s for s in searched if s['subject']['subjectId']==open_year_two['subjectId'])
+        assert found['eligible'], found
+        freshman_body=dict(id='LOCAL-FRESHMAN-OPEN',studentId='LOCAL-STUDENT',schoolYear='2026–2027',term='First Semester',termCode='26-1',section=freshman_section,type='regular',subjects=[dict(subjectId=open_year_two['subjectId'],localCheck='eligible')])
+        req('enrollment_submit.php',freshman_body,role='student',expected=201)
+        assert sql("SELECT COUNT(*) FROM subject_standing_test.request_subjects WHERE request_id='LOCAL-FRESHMAN-OPEN'")=='1'
+        sql("DELETE FROM subject_standing_test.request_subjects WHERE request_id='LOCAL-FRESHMAN-OPEN'; DELETE FROM subject_standing_test.enrollment_requests WHERE id='LOCAL-FRESHMAN-OPEN'")
+        print('PASS freshman can search and submit an open second-year subject; no official-year gate applies')
         sql('CREATE TABLE subject_standing_test.term_offering_rollovers(term_code VARCHAR(20),program_code VARCHAR(20),source_term_code VARCHAR(20),PRIMARY KEY(term_code,program_code))')
         catalog=req('curriculum.php?program=BSCE&view=catalog')['subjects']
         section2=next(s['section'] for s in catalog if s['yearLevel']==2 and s['semester']==1)

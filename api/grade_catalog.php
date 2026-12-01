@@ -22,6 +22,7 @@ $subjects=array_map(static function($s) {
         'programCode'=>$s['program_code'],'subCode'=>$s['sub_code'],'description'=>$s['description'],'units'=>(float)$s['units'],
         'schedCode'=>$s['sched_code'],'schedule'=>$s['schedule'],'section'=>$s['section'],'instructor'=>$s['instructor'],
         'exclusive'=>(bool)$s['is_exclusive'],'subjectCategory'=>$s['subject_category'] ?? 'major',
+        'summerLoadType'=>$s['summer_load_type'] ?? 'technical_lab',
         'yearLevel'=>(int)$s['year_level'],'semester'=>(int)$s['semester'],'prerequisites'=>[],
     ];
 },$stmt->fetchAll());

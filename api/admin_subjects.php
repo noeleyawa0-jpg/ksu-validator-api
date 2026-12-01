@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/token.php';
+require_once __DIR__ . '/summer_load_helpers.php';
 
 $session = current_session();
 if (!$session || ($session['role'] ?? '') !== 'admin') error_response('Unauthorized', 401);
@@ -20,8 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!isset($body[$field]) || $body[$field] === '') error_response("Missing field: $field");
     }
 
-    // Retain legacy storage columns for existing clients and records. They no
-    // longer participate in academic validation or appear in the editor.
+    // Retain the existing offering details (schedule code, lecture schedule,
+    // instructor, and exclusivity). Admin edits can update these fields; the
+    // defaults keep older clients and new offerings compatible.
     $body['schedCode'] = $body['schedCode'] ?? 'Not applicable';
     $body['schedule'] = $body['schedule'] ?? 'Not applicable';
     $body['instructor'] = $body['instructor'] ?? 'Not applicable';
@@ -38,6 +40,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $subjectCategory = strtolower(trim((string)($body['subjectCategory'] ?? 'major')));
     if (!in_array($subjectCategory, ['major','minor'], true)) error_response('Subject category must be major or minor.');
+    $summerLoadType = isset($body['summerLoadType'])
+        ? strtolower(trim((string)$body['summerLoadType']))
+        : null;
+    if ($summerLoadType !== null && !in_array($summerLoadType, ['technical_lab','non_laboratory'], true)) {
+        error_response('Mid-Year load type must be technical/laboratory or non-laboratory.');
+    }
 
     if ($yearLevel < 1 || $yearLevel > 5 || !in_array($semester, [1, 2, 3], true)) {
         error_response('Invalid year level or semester.');
@@ -60,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $existing = $check->fetch();
             if (!$existing) error_response('Subject offering not found for this program.', 404);
             if ($existing['term_code'] !== $currentTerm) error_response('Historical offerings cannot be moved to the current term.', 409);
+            $summerLoadType ??= summer_load_type_for_subject($existing);
             // Older installed clients must not erase the new requirement.
             $requiredStanding ??= (int)($existing['required_standing'] ?? 0);
 
@@ -84,14 +93,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmt = $pdo->prepare('UPDATE subjects SET
                 curriculum_subject_id=?, term_code=?, sub_code=?, sched_code=?, description=?, units=?,
-                schedule=?, section=?, instructor=?, is_exclusive=?, year_level=?, semester=?, subject_category=?, required_standing=?
+                schedule=?, section=?, instructor=?, is_exclusive=?, year_level=?, semester=?, subject_category=?, required_standing=?, summer_load_type=?
                 WHERE subject_id=? AND program_code=?');
             $stmt->execute([
                 $curriculumSubjectId, $termCode, $subCode, $body['schedCode'], $body['description'], $body['units'],
                 $body['schedule'], $body['section'], $body['instructor'], !empty($body['exclusive']) ? 1 : 0,
-                $yearLevel, $semester, $subjectCategory, $requiredStanding, $subjectId, $programCode,
+                $yearLevel, $semester, $subjectCategory, $requiredStanding, $summerLoadType, $subjectId, $programCode,
             ]);
         } else {
+            $summerLoadType ??= legacy_summer_load_type($subjectCategory);
             // If this is another section of an existing curriculum subject,
             // the caller supplies curriculumSubjectId. Otherwise create a new
             // curriculum identity and its first offering.
@@ -109,12 +119,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmt = $pdo->prepare('INSERT INTO subjects
                 (curriculum_subject_id, term_code, sub_code, program_code, sched_code, description, units,
-                 schedule, section, instructor, is_exclusive, year_level, semester, subject_category, required_standing)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                 schedule, section, instructor, is_exclusive, year_level, semester, subject_category, required_standing, summer_load_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([
                 $curriculumSubjectId, $termCode, $subCode, $programCode, $body['schedCode'], $body['description'], $body['units'],
                 $body['schedule'], $body['section'], $body['instructor'], !empty($body['exclusive']) ? 1 : 0,
-                $yearLevel, $semester, $subjectCategory, $requiredStanding ?? 0,
+                $yearLevel, $semester, $subjectCategory, $requiredStanding ?? 0, $summerLoadType,
             ]);
             $subjectId = (int)$pdo->lastInsertId();
         }

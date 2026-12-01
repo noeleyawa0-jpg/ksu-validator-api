@@ -27,7 +27,7 @@ USE fourth_year_load_test;
 CREATE TABLE academic_terms(term_code VARCHAR(20) PRIMARY KEY,school_year VARCHAR(30),term_name VARCHAR(60),semester INT,is_current INT,start_date DATE,end_date DATE);
 CREATE TABLE curricula(program_code VARCHAR(20) PRIMARY KEY,program_name VARCHAR(200),department VARCHAR(20),effective_school_year VARCHAR(20));
 CREATE TABLE curriculum_subjects(curriculum_subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,program_code VARCHAR(20),sub_code VARCHAR(20),description VARCHAR(200),units DECIMAL(4,1),year_level INT,semester INT,is_active INT DEFAULT 1,legacy_subject_id BIGINT NULL);
-CREATE TABLE subjects(subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,curriculum_subject_id BIGINT NULL,term_code VARCHAR(20),sub_code VARCHAR(20),program_code VARCHAR(20),sched_code VARCHAR(100),description VARCHAR(200),units DECIMAL(4,1),schedule VARCHAR(100),section VARCHAR(30),instructor VARCHAR(100),is_exclusive INT,year_level INT,semester INT,subject_category VARCHAR(10),required_standing INT NOT NULL DEFAULT 0);
+CREATE TABLE subjects(subject_id BIGINT PRIMARY KEY AUTO_INCREMENT,curriculum_subject_id BIGINT NULL,term_code VARCHAR(20),sub_code VARCHAR(20),program_code VARCHAR(20),sched_code VARCHAR(100),description VARCHAR(200),units DECIMAL(4,1),schedule VARCHAR(100),section VARCHAR(30),instructor VARCHAR(100),is_exclusive INT,year_level INT,semester INT,subject_category VARCHAR(10),required_standing INT NOT NULL DEFAULT 0,summer_load_type VARCHAR(24) NULL DEFAULT NULL);
 CREATE TABLE subject_prerequisites(subject_id BIGINT,prereq_subject_id BIGINT,sub_code VARCHAR(20),prereq_sub_code VARCHAR(20),PRIMARY KEY(subject_id,prereq_subject_id));
 CREATE TABLE subject_capacities(subject_id BIGINT PRIMARY KEY,term_code VARCHAR(20),capacity INT);
 CREATE TABLE section_capacities(term_code VARCHAR(20),program_code VARCHAR(20),year_level INT,section VARCHAR(30),capacity INT,PRIMARY KEY(term_code,program_code,year_level,section));
@@ -103,6 +103,6 @@ with tempfile.TemporaryDirectory(prefix='ksu-term-http-') as tmp:
         enroll([1],term='26-3');assert '6 units' in enroll([1,2],409,'26-3')['error']
         enroll([3],term='26-3');assert '9 units' in enroll([3,4],409,'26-3')['error']
         enroll([1,3],term='26-3')
-        print('PASS senior summer retains 6 major and 9 minor unit caps; rejected requests leave no partial records')
+        print('PASS Mid-Year load caps follow technical/laboratory and non-laboratory subject classifications; rejected requests leave no partial records')
     finally:
         server.terminate();server.wait(timeout=10);log.close()

@@ -102,6 +102,7 @@ $subjectsOut = array_map(function ($s) use ($prereqStmt) {
         'prerequisites' => $prereqs,
         'exclusive' => (bool)$s['is_exclusive'],
         'subjectCategory' => $s['subject_category'] ?? 'major',
+        'summerLoadType' => $s['summer_load_type'] ?? 'technical_lab',
         'yearLevel' => (int)$s['year_level'],
         'semester' => (int)$s['semester'],
     ];

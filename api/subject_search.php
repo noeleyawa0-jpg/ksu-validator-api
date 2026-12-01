@@ -96,6 +96,7 @@ foreach ($rows as $s) {
             'exclusive'=>(bool)$s['is_exclusive'], 'yearLevel'=>(int)$s['year_level'],
             'semester'=>(int)$s['semester'],
             'subjectCategory'=>$s['subject_category'] ?? 'major',
+            'summerLoadType'=>$s['summer_load_type'] ?? 'technical_lab',
             'requiredStanding'=>required_subject_standing($s),
         ],
         'programName'=>$s['program_name'] ?? $s['program_code'],

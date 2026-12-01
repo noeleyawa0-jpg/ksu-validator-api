@@ -5,6 +5,7 @@ require_once __DIR__ . '/token.php';
 require_once __DIR__ . '/academic_term_helpers.php';
 require_once __DIR__ . '/subject_standing.php';
 require_once __DIR__ . '/year_standing.php';
+require_once __DIR__ . '/summer_load_helpers.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') error_response('Method not allowed', 405);
 $session=current_session();
@@ -75,12 +76,20 @@ try {
 
     $insertStmt=$pdo->prepare('INSERT INTO request_subjects (request_id,sub_code,subject_id,local_check,status) VALUES (?,?,?,?,"pending")');
 
-    // Fourth-year regular semesters allow 30 units. Other years allow 26;
-    // probation remains 15 and summer retains separate major/minor caps.
-    $totalUnits = 0.0; $majorUnits=0.0; $minorUnits=0.0;
+    // Fourth-year regular semesters allow 30 units. Article 4, Section 3
+    // sets separate Mid-Year caps by subject type and graduating standing.
+    $totalUnits = 0.0; $technicalLabUnits=0.0; $nonLaboratoryUnits=0.0;
     $seen=[];
     $nstpTracks=[];
     $standingProgress=null;
+    $isGraduatingStudent=false;
+    if ((int)$currentTerm['semester']===3) {
+        $standingProgress=student_standing_progress($pdo,$studentId,$program);
+        // The app classifies senior standing at Year 4 (75% completion or
+        // all lower-year subjects cleared); only that standing gets the
+        // graduating-student Mid-Year caps.
+        $isGraduatingStudent=$yearLevel>=4 && classified_year($standingProgress)===4;
+    }
     foreach($subjects as $sub) {
         $subjectId=(int)($sub['subjectId']??0);
         if($subjectId<=0 || isset($seen[$subjectId])) { $pdo->rollBack(); error_response('Each selected subject must include a unique subjectId.',400); }
@@ -96,11 +105,17 @@ try {
         }
 
         $units=(float)$offering['units']; $totalUnits += $units;
-        $category=strtolower((string)($offering['subject_category'] ?? 'major'));
         if((int)$currentTerm['semester']===3){
-            if($category==='minor') $minorUnits += $units; else $majorUnits += $units;
-            if($majorUnits>6.0){$pdo->rollBack();error_response('Summer/special-term major subjects are limited to 6 units total.',409);}
-            if($minorUnits>9.0){$pdo->rollBack();error_response('Summer/special-term minor subjects are limited to 9 units total.',409);}
+            $loadType=summer_load_type_for_subject($offering);
+            if($loadType==='technical_lab') $technicalLabUnits += $units;
+            else $nonLaboratoryUnits += $units;
+            $loadUnits=$loadType==='technical_lab' ? $technicalLabUnits : $nonLaboratoryUnits;
+            $loadLimit=summer_load_unit_limit($isGraduatingStudent,$loadType);
+            if($loadUnits>$loadLimit){
+                $studentType=$isGraduatingStudent ? 'graduating' : 'non-graduating';
+                $pdo->rollBack();
+                error_response('Mid-Year enrollment for '.$studentType.' students is limited to '.$loadLimit.' units of '.summer_load_type_label($loadType).' subjects.',409);
+            }
         }
         $maxUnits=$isOnProbation?15.0:($yearLevel===4 && (int)$currentTerm['semester']!==3 ? 30.0 : 26.0);
         if($totalUnits>$maxUnits){$pdo->rollBack();error_response($isOnProbation?'Academic probation limits your enrollment load to 15 units.':'Your selected subjects exceed the maximum '.$maxUnits.'-unit load.',409);}

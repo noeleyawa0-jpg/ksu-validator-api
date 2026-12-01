@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/token.php';
+require_once __DIR__ . '/summer_load_helpers.php';
 
 $session = current_session();
 if (!$session || ($session['role'] ?? '') !== 'admin') error_response('Unauthorized', 401);
@@ -67,11 +68,11 @@ try {
 
     $insert = $pdo->prepare('INSERT INTO subjects
         (curriculum_subject_id, term_code, sub_code, program_code, sched_code, description, units,
-         schedule, section, instructor, is_exclusive, year_level, semester, subject_category, required_standing)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+         schedule, section, instructor, is_exclusive, year_level, semester, subject_category, required_standing, summer_load_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 
     $updateCode = $pdo->prepare('UPDATE subjects SET sub_code=?, section=?, curriculum_subject_id=COALESCE(curriculum_subject_id, ?) WHERE subject_id=?');
-    $copyStanding = $pdo->prepare('UPDATE subjects SET required_standing=?,subject_category=? WHERE subject_id=?');
+    $copyStanding = $pdo->prepare('UPDATE subjects SET required_standing=?,subject_category=?,summer_load_type=? WHERE subject_id=?');
     $deleteOldPrereqCode = $pdo->prepare('UPDATE subject_prerequisites SET sub_code=? WHERE subject_id=?');
 
     $copyPrereqs = $pdo->prepare('INSERT INTO subject_prerequisites
@@ -116,7 +117,7 @@ try {
         }
 
         if ($existing) {
-            $copyStanding->execute([$source['required_standing'] ?? 0,$source['subject_category'] ?? 'major',(int)$existing['subject_id']]);
+            $copyStanding->execute([$source['required_standing'] ?? 0,$source['subject_category'] ?? 'major',summer_load_type_for_subject($source),(int)$existing['subject_id']]);
             // Repair the accidental same-code B copy in-place. This preserves
             // its offering ID while giving it the requested distinct B code.
             if ((string)$existing['sub_code'] !== $newCode || (string)$existing['section'] !== $targetSection) {
@@ -135,7 +136,8 @@ try {
                 $curriculumId > 0 ? $curriculumId : null,
                 $currentTerm, $newCode, $program, $source['sched_code'], $source['description'],
                 $source['units'], $source['schedule'], $targetSection, $source['instructor'],
-                $source['is_exclusive'], $year, $source['semester'], $source['subject_category'] ?? 'major', $source['required_standing'] ?? 0
+                $source['is_exclusive'], $year, $source['semester'], $source['subject_category'] ?? 'major', $source['required_standing'] ?? 0,
+                summer_load_type_for_subject($source)
             ]);
             $newId=(int)$pdo->lastInsertId();
             $copyPrereqs->execute([$newId,$newCode,(int)$source['subject_id']]);

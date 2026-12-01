@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix='ksu-grade-catalog-') as tmp:
  with sqlite3.connect(database) as db:
   db.executescript('''CREATE TABLE curricula(program_code TEXT PRIMARY KEY,program_name TEXT,department TEXT,effective_school_year TEXT);
   INSERT INTO curricula VALUES('BSIT','Information Technology','CEIT','26-1'),('BSCpE','Computer Engineering','CEIT','26-1');
-  CREATE TABLE subjects(subject_id INTEGER PRIMARY KEY,curriculum_subject_id INTEGER,program_code TEXT,sub_code TEXT,description TEXT,units REAL,year_level INTEGER,semester INTEGER,section TEXT,term_code TEXT,sched_code TEXT DEFAULT 'NA',schedule TEXT DEFAULT 'NA',instructor TEXT DEFAULT 'NA',is_exclusive INTEGER DEFAULT 0,subject_category TEXT DEFAULT 'major');
+  CREATE TABLE subjects(subject_id INTEGER PRIMARY KEY,curriculum_subject_id INTEGER,program_code TEXT,sub_code TEXT,description TEXT,units REAL,year_level INTEGER,semester INTEGER,section TEXT,term_code TEXT,sched_code TEXT DEFAULT 'NA',schedule TEXT DEFAULT 'NA',instructor TEXT DEFAULT 'NA',is_exclusive INTEGER DEFAULT 0,subject_category TEXT DEFAULT 'major',summer_load_type TEXT DEFAULT 'technical_lab');
   INSERT INTO subjects(subject_id,program_code,sub_code,description,units,year_level,semester,section,term_code) VALUES
   (1,'BSIT','PAST-1','First semester',3,1,1,'A','26-1'),
   (2,'BSIT','PAST-1','First semester B',3,1,1,'B','26-1'),
